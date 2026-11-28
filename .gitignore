@@ -21,3 +21,7 @@ models/
 .idea/
 .vscode/
 .DS_Store
+
+# Software factory: runtime state and job worktrees (local only)
+/factory/jobs/
+/.worktrees/
