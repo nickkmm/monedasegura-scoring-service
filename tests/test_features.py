@@ -1,4 +1,4 @@
-from app.features import CATEGORIES, FEATURE_NAMES, to_frame
+from app.features import CATEGORIES, FEATURE_NAMES, default_features, to_frame
 from app.schemas import Features
 
 
@@ -53,3 +53,30 @@ def test_unknown_category_becomes_unknown(score_request):
 
     assert frame["category"].iloc[0] == "unknown"
     assert not frame["category"].isna().any()
+
+
+def test_default_features_use_the_catalog_defaults():
+    features = default_features()
+
+    assert features.model_dump() == {
+        "amount": 0,
+        "amount_vs_avg_30d": 1.0,
+        "spend_24h": 0,
+        "tx_count_5m": 0,
+        "tx_count_1h": 0,
+        "same_amount_counterparty_10m": 0,
+        "minutes_since_prev": 10080,
+        "km_from_home": 0,
+        "km_from_prev": 0,
+        "implied_speed_kmh": 0,
+        "hour_of_day": 12,
+        "is_night": False,
+        "category": "unknown",
+        "is_new_device": True,
+        "device_age_days": 0,
+        "customers_on_device": 1,
+        "failed_logins_1h": 0,
+        "password_changed_24h": False,
+        "account_age_days": 0,
+    }
+    assert list(to_frame([features]).columns) == list(FEATURE_NAMES)
