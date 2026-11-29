@@ -20,7 +20,11 @@ Usage:
 <job> is a job id (004-dark-mode) or an issue number (12).
 """
 
-import fcntl
+try:
+    import fcntl
+except ImportError:  # Windows has no fcntl; lock with msvcrt instead
+    fcntl = None
+    import msvcrt
 import json
 import os
 import re
@@ -109,6 +113,20 @@ def job_dir(job_id):
 _locks = {}
 
 
+def _lock(f):
+    """Block until this process holds an exclusive lock on the open file f."""
+    if fcntl:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        return
+    f.seek(0)
+    while True:
+        try:
+            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)  # retries for ~10 s, then raises
+            return
+        except OSError:
+            continue
+
+
 def load(job_id):
     """Read a job, holding its lock until this process exits."""
     path = job_dir(job_id) / "job.json"
@@ -116,7 +134,7 @@ def load(job_id):
         die(f"no job {job_id}")
     if job_id not in _locks:
         _locks[job_id] = open(job_dir(job_id) / ".lock", "w")
-        fcntl.flock(_locks[job_id], fcntl.LOCK_EX)
+        _lock(_locks[job_id])
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -622,7 +640,7 @@ def cmd_merge(job):
     if merged.returncode != 0:
         git(job, "merge", "--abort", check=False)
         return fail(f"The branch conflicts with {BASE}:\n\n```\n{merged.stdout.strip()}\n```")
-    gate = subprocess.run([str(BIN / "gate"), job["id"], "--merge"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    gate = subprocess.run([sys.executable, str(BIN / "gate"), job["id"], "--merge"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if gate.returncode != 0:
         return fail(f"The gate failed after syncing with {BASE}. "
                     f"See round-{job['round']}/merge-checks.md.\n\n{gate.stdout.strip()}")
