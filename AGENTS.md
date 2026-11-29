@@ -53,6 +53,7 @@ The repos are not linked through git; they only rely on being sibling folders in
 - `app/schemas.py`: the Pydantic models of `scoring-api.yaml` (`Features`, `ScoreRequest`, `RetrainRequest`, `Health`...).
 - `app/features.py`: the feature names, categories and `to_frame()`, which turns `Features` into the model's DataFrame.
 - `app/storage.py`: `ModelStore`, which writes immutable `{version}/model.txt` and `{version}/metadata.json` in the `models` bucket and reads them back; the `StorageError` exceptions (`VersionExistsError`, `ArtifactNotFoundError`, `ModelNotFoundError`); and `get_store()`, the cached store endpoints use with `Depends(get_store)`.
+- `app/seed/`: the seed job (`data.md`). `download.py`: `ensure_dataset` (Sparkov CSVs from Kaggle into the data dir, reused afterwards) and `DatasetUnavailableError`; `geo.py`: `COLOMBIAN_CITIES` and the spherical helpers (`haversine_km`, `initial_bearing_deg`, `destination_point`); `names.py`: fictitious Colombian names; `transform.py`: `read_sparkov`, `colombianize` (seeded sample into `customer`/`transaction` frames), `SeedData` and `SEED_NAMESPACE`; `__main__.py`: still a stub (exits 1) until the load task.
 
 Every new route except `/health` goes on the `protected` router in `app/main.py` (above its `app.include_router(protected)` line) and raises errors through `ProblemError`.
 
