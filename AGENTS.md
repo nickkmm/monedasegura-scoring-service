@@ -5,7 +5,7 @@ Instructions for any coding agent (Claude Code, Antigravity, others) working in 
 ## What this repo is
 The **scoring-service** of MonedaSegura (Python 3.12, FastAPI, LightGBM): it returns the fraud probability of one transaction (`POST /score`), trains candidate models on labeled rows (`POST /retrain`), stores model files and serves the version the decision-service tells it to (`PUT /active-model`). It also owns the **seed job** that downloads the Sparkov dataset, colombianizes it and loads it into Postgres.
 
-Owners: Nicholas, Laura (supervised by Nicolás). Status: `/health`, `PUT/GET /active-model`, `POST /score`, the LightGBM training module and the seed job exist.
+Owners: Nicholas, Laura (supervised by Nicolás). Status: MVP. `POST /score`, `POST /retrain`, `GET /models/{version}`, `PUT/GET /active-model`, `GET /health` and the seed job are implemented.
 
 ## Read first (shared context)
 The shared specification lives in the sibling repo `../monedasegura-infra/docs/`. Read it; never copy it here.
@@ -42,22 +42,26 @@ The repos are not linked through git; they only rely on being sibling folders in
 - `/retrain` never activates a model; the decision-service decides after its quality gate.
 - Measure with PR-AUC, precision and recall — never accuracy (fraud is ~0.5 % of rows).
 - Use a fixed random seed for sampling and training so results are reproducible.
-- The dataset is never committed (no CSVs, Parquet or model files in git). Model files live in `MODEL_DIR`; downloads in `/data`.
+- The dataset is never committed (no CSVs, Parquet or model files in git). Model files live only in the `models` bucket (S3 API); `/score` serves from memory; downloads in `/data`.
 - Every request must carry `X-Service-Token` (except `/health`); the token comes from the environment.
 - Do not modify the other repos from here.
 
 ### Code layout
-- `app/config.py`: `Settings` read from the environment, and the cached `get_settings()`.
+- `app/main.py`: the FastAPI `app`, its `ModelRegistry` on `app.state.registry`, `GET /health` (`health`) and the `protected` router that requires `X-Service-Token`.
+- `app/config.py`: `Settings` read from the environment (`SCORING_SERVICE_TOKEN`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`; defaults in the README's Configuration table), and the cached `get_settings()`.
 - `app/problems.py`: `ProblemError`, `problem_response()` and the handlers that turn every error into RFC 9457 `application/problem+json`.
 - `app/auth.py`: `require_service_token`, the `X-Service-Token` check (fails closed when no token is configured).
 - `app/schemas.py`: the Pydantic models of `scoring-api.yaml` (`Features`, `ScoreRequest`, `RetrainRequest`, `Health`...).
 - `app/features.py`: the feature names, categories, `default_features()` (the `features.md` defaults, used for the warm-up prediction) and `to_frame()`, which turns `Features` into the model's DataFrame.
 - `app/storage.py`: `ModelStore`, which writes immutable `{version}/model.txt` and `{version}/metadata.json` in the `models` bucket and reads them back; the `StorageError` exceptions (`VersionExistsError`, `ArtifactNotFoundError`, `ModelNotFoundError`); and `get_store()`, the cached store endpoints use with `Depends(get_store)`.
-- `app/seed/`: the seed job (`data.md`). `download.py`: `ensure_dataset` (Sparkov CSVs from Kaggle into the data dir, reused afterwards) and `DatasetUnavailableError`; `geo.py`: `COLOMBIAN_CITIES` and the spherical helpers (`haversine_km`, `initial_bearing_deg`, `destination_point`); `names.py`: fictitious Colombian names; `transform.py`: `read_sparkov`, `colombianize` (seeded sample into `customer`/`transaction` frames), `SeedData` and `SEED_NAMESPACE`; `load.py`: `load` (COPY into temp tables, then `INSERT ... ON CONFLICT DO NOTHING` in one transaction), `LoadResult` and `SchemaMissingError`; `__main__.py`: `main()`, which reads the seed env vars and runs download, transform and load (exit codes 0, 2, 3).
+- `app/seed/`: the seed job (`data.md`). `download.py`: `ensure_dataset` (Sparkov CSVs from Kaggle into the data dir, reused afterwards) and `DatasetUnavailableError`; `geo.py`: `COLOMBIAN_CITIES` and the spherical helpers (`haversine_km`, `initial_bearing_deg`, `destination_point`); `names.py`: fictitious Colombian names; `transform.py`: `read_sparkov`, `colombianize` (seeded sample into `customer`/`transaction` frames), `SeedData` and `SEED_NAMESPACE`; `load.py`: `load` (COPY into temp tables, then `INSERT ... ON CONFLICT DO NOTHING` in one transaction), `LoadResult` and `SchemaMissingError`; `__main__.py`: `main()`, which reads the seed env vars (`DATABASE_URL`, `SEED_CUSTOMERS`, `SEED_MONTHS`, `SEED_RANDOM_SEED`, `USD_TO_COP`, `SEED_DATA_DIR`, `KAGGLE_USERNAME`, `KAGGLE_KEY`; defaults in the README's Seed job table) and runs download, transform and load (exit codes 0, 2, 3).
 - `app/serving.py`: `LoadedModel` and `ModelRegistry`, the in-memory model being served. `ModelRegistry.activate()` fetches the file, checks its SHA-256, parses it, checks its feature names against `FEATURE_NAMES` and runs a warm-up prediction before swapping it in under a lock; any failure is a `ProblemError` and keeps the current model. `get_registry()` returns the registry on `app.state.registry`.
 - `app/routes/active_model.py`: `PUT /active-model` (`setActiveModel`) and `GET /active-model` (`getActiveModel`).
+- `app/routes/models.py`: `POST /retrain` (`retrainModel`), which trains and stores a candidate without activating it, and `GET /models/{version}` (`getModel`).
+- `app/routes/score.py`: `POST /score` (`scoreTransaction`), the fraud probability from the model in memory (503 when none is loaded).
 - `app/training.py`: `train()`, `TrainingResult` and `InsufficientDataError`, the pure LightGBM training that returns contract `Metrics` (PR-AUC, ROC-AUC, precision, recall, gain-share feature importance).
 - `tests/factories.py`: `make_features` and `make_training_rows`, the shared test factories (valid `Features` and deterministic labeled rows).
+- `scripts/bench_score.py`: the manual, stdlib-only `/score` latency benchmark (p50/p95/p99); see the README's Benchmark section. Not run in CI.
 
 Every new route except `/health` lives in a module under `app/routes/` with its own `APIRouter`, which `app/main.py` attaches to the `protected` router (above its `app.include_router(protected)` line) so it requires `X-Service-Token`; routes raise errors through `ProblemError`.
 
