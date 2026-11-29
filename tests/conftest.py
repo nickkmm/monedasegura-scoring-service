@@ -1,4 +1,8 @@
+import boto3
 import pytest
+from moto import mock_aws
+
+from app.storage import ModelStore
 
 
 @pytest.fixture
@@ -28,3 +32,15 @@ def score_request():
             "account_age_days": 640,
         },
     }
+
+
+@pytest.fixture
+def model_store(monkeypatch):
+    """A ModelStore on an in-memory moto S3 with an empty `models` bucket."""
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+    with mock_aws():
+        client = boto3.client("s3", region_name="us-east-1")
+        client.create_bucket(Bucket="models")
+        yield ModelStore(client, "models")

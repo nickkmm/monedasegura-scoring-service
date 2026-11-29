@@ -52,6 +52,7 @@ The repos are not linked through git; they only rely on being sibling folders in
 - `app/auth.py`: `require_service_token`, the `X-Service-Token` check (fails closed when no token is configured).
 - `app/schemas.py`: the Pydantic models of `scoring-api.yaml` (`Features`, `ScoreRequest`, `RetrainRequest`, `Health`...).
 - `app/features.py`: the feature names, categories and `to_frame()`, which turns `Features` into the model's DataFrame.
+- `app/storage.py`: `ModelStore`, which writes immutable `{version}/model.txt` and `{version}/metadata.json` in the `models` bucket and reads them back; the `StorageError` exceptions (`VersionExistsError`, `ArtifactNotFoundError`, `ModelNotFoundError`); and `get_store()`, the cached store endpoints use with `Depends(get_store)`.
 
 Every new route except `/health` goes on the `protected` router in `app/main.py` (above its `app.include_router(protected)` line) and raises errors through `ProblemError`.
 
