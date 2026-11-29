@@ -1,4 +1,7 @@
-from app.features import CATEGORIES, FEATURE_NAMES, default_features, to_frame
+import numpy as np
+import pytest
+
+from app.features import CATEGORIES, FEATURE_NAMES, default_features, to_frame, to_row
 from app.schemas import Features
 
 
@@ -80,3 +83,16 @@ def test_default_features_use_the_catalog_defaults():
         "account_age_days": 0,
     }
     assert list(to_frame([features]).columns) == list(FEATURE_NAMES)
+
+
+@pytest.mark.parametrize("category", ["shopping_net", "grocery_pos", "crypto"])
+def test_to_row_equals_to_frame(score_request, category):
+    features = Features(**{**score_request["features"], "category": category})
+
+    frame = to_frame([features])
+    frame["category"] = frame["category"].cat.codes
+    row = to_row(features)
+
+    assert row.dtype == np.float64
+    assert row.shape == (1, len(FEATURE_NAMES))
+    np.testing.assert_array_equal(row, frame.to_numpy(dtype=np.float64))
