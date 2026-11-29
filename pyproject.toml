@@ -14,6 +14,7 @@ dependencies = [
     "scikit-learn==1.9.1",
     "boto3==1.44.13",
     "psycopg[binary]==3.3.9",
+    "tzdata==2026.5",
 ]
 
 [project.optional-dependencies]
@@ -25,7 +26,7 @@ dev = [
 ]
 
 [tool.setuptools]
-packages = ["app"]
+packages = ["app", "app.seed"]
 
 [tool.ruff]
 line-length = 100
