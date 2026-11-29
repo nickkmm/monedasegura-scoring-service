@@ -18,8 +18,6 @@ def test_operations_match_the_contract():
         (method.upper(), path, operation["operationId"])
         for path, methods in paths.items()
         for method, operation in methods.items()
-        # tests/test_auth.py mounts a probe route on the shared app; it is not part of the API.
-        if not path.startswith("/_test/")
     }
 
     assert operations == CONTRACT_OPERATIONS
