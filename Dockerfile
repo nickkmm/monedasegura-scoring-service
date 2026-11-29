@@ -4,6 +4,7 @@ RUN useradd --create-home app
 WORKDIR /app
 COPY pyproject.toml ./
 COPY app app
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir .
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN mkdir -p /models /data && chown app:app /models /data
