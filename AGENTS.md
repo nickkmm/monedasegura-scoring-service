@@ -53,6 +53,8 @@ The repos are not linked through git; they only rely on being sibling folders in
 - `app/schemas.py`: the Pydantic models of `scoring-api.yaml` (`Features`, `ScoreRequest`, `RetrainRequest`, `Health`...).
 - `app/features.py`: the feature names, categories and `to_frame()`, which turns `Features` into the model's DataFrame.
 - `app/storage.py`: `ModelStore`, which writes immutable `{version}/model.txt` and `{version}/metadata.json` in the `models` bucket and reads them back; the `StorageError` exceptions (`VersionExistsError`, `ArtifactNotFoundError`, `ModelNotFoundError`); and `get_store()`, the cached store endpoints use with `Depends(get_store)`.
+- `app/training.py`: `train()`, `TrainingResult` and `InsufficientDataError`, the pure LightGBM training that returns contract `Metrics` (PR-AUC, ROC-AUC, precision, recall, gain-share feature importance).
+- `tests/factories.py`: `make_features` and `make_training_rows`, the shared test factories (valid `Features` and deterministic labeled rows).
 
 Every new route except `/health` goes on the `protected` router in `app/main.py` (above its `app.include_router(protected)` line) and raises errors through `ProblemError`.
 
