@@ -5,7 +5,7 @@ Instructions for any coding agent (Claude Code, Antigravity, others) working in 
 ## What this repo is
 The **scoring-service** of MonedaSegura (Python 3.12, FastAPI, LightGBM): it returns the fraud probability of one transaction (`POST /score`), trains candidate models on labeled rows (`POST /retrain`), stores model files and serves the version the decision-service tells it to (`PUT /active-model`). It also owns the **seed job** that downloads the Sparkov dataset, colombianizes it and loads it into Postgres.
 
-Owners: Nicholas, Laura (supervised by Nicolás). Status: **skeleton** — `/health` and the seed entry point exist; the rest starts once the data model (ERD) is approved.
+Owners: Nicholas, Laura (supervised by Nicolás). Status: `/health`, `PUT/GET /active-model`, `POST /score`, the LightGBM training module and the seed job exist.
 
 ## Read first (shared context)
 The shared specification lives in the sibling repo `../monedasegura-infra/docs/`. Read it; never copy it here.

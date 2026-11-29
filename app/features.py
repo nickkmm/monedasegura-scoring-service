@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 
+import numpy as np
 import pandas as pd
 
 from app.schemas import Features
@@ -78,6 +79,10 @@ def default_features() -> Features:
     )
 
 
+def known_category(value: str) -> str:
+    return value if value in CATEGORIES else "unknown"
+
+
 def to_frame(features: Sequence[Features]) -> pd.DataFrame:
     rows = [item.model_dump() for item in features]
     columns: dict[str, object] = {}
@@ -86,8 +91,22 @@ def to_frame(features: Sequence[Features]) -> pd.DataFrame:
         if name in BOOLEAN_FEATURES:
             columns[name] = pd.Series(values, dtype="int8")
         elif name in CATEGORICAL_FEATURES:
-            known = [value if value in CATEGORIES else "unknown" for value in values]
-            columns[name] = pd.Categorical(known, categories=CATEGORIES)
+            columns[name] = pd.Categorical(
+                [known_category(value) for value in values], categories=CATEGORIES
+            )
         else:
             columns[name] = pd.Series(values, dtype="float64")
     return pd.DataFrame(columns, columns=list(FEATURE_NAMES))
+
+
+def to_row(features: Features) -> np.ndarray:
+    """One `to_frame` row as LightGBM encodes it: float64, `category` as its code in CATEGORIES.
+
+    /score uses it because building a one-row DataFrame costs more than the prediction itself.
+    """
+    row = features.model_dump()
+    values = [
+        CATEGORIES.index(known_category(row[name])) if name in CATEGORICAL_FEATURES else row[name]
+        for name in FEATURE_NAMES
+    ]
+    return np.array([values], dtype=np.float64)

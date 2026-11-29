@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, FastAPI
 
 from app.auth import require_service_token
 from app.problems import install_handlers
-from app.routes import active_model, models
+from app.routes import active_model, models, score
 from app.schemas import Health
 from app.serving import ModelRegistry, get_registry
 
@@ -17,6 +17,7 @@ app.state.registry = ModelRegistry()
 protected = APIRouter(dependencies=[Depends(require_service_token)])
 protected.include_router(active_model.router)
 protected.include_router(models.router)
+protected.include_router(score.router)
 
 
 @app.get("/health", response_model=Health, tags=["health"])
