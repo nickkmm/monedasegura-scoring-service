@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 import lightgbm
 from fastapi import Request
 
-from app.features import FEATURE_NAMES, default_features, to_frame
+from app.features import CATEGORIES, FEATURE_NAMES, default_features, to_frame
 from app.problems import ProblemError
 from app.storage import ArtifactNotFoundError, ModelStore
 
@@ -66,7 +66,10 @@ class ModelRegistry:
         except Exception as error:
             raise ProblemError(422, "Unprocessable Content", "Invalid model file") from error
 
-        if booster.feature_name() != list(FEATURE_NAMES):
+        # /score encodes `category` as its index in CATEGORIES, so the stored order must match.
+        if booster.feature_name() != list(FEATURE_NAMES) or booster.pandas_categorical != [
+            list(CATEGORIES)
+        ]:
             raise ProblemError(
                 422, "Unprocessable Content", "Model was trained on a different feature vector"
             )

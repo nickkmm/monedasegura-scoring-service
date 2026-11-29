@@ -53,10 +53,12 @@ def synthetic_frame(rows: int = 300, seed: int = 7):
     return to_frame(features), labels
 
 
-def train_model_text(rename_columns: bool = False) -> str:
+def train_model_text(rename_columns: bool = False, reverse_categories: bool = False) -> str:
     frame, labels = synthetic_frame()
     if rename_columns:
         frame = frame.rename(columns=lambda name: f"x_{name}")
+    if reverse_categories:
+        frame["category"] = frame["category"].cat.reorder_categories(CATEGORIES[::-1])
     params = {
         "objective": "binary",
         "num_leaves": 4,
@@ -76,6 +78,11 @@ def model_text():
 @pytest.fixture(scope="module")
 def renamed_model_text():
     return train_model_text(rename_columns=True)
+
+
+@pytest.fixture(scope="module")
+def reordered_model_text():
+    return train_model_text(reverse_categories=True)
 
 
 @pytest.fixture
@@ -152,6 +159,18 @@ def test_failed_activations_keep_the_served_model(api, model_text, renamed_model
 
     renamed = api.put_model("renamed", renamed_model_text, {})
     body = assert_problem(activate("renamed", renamed.artifact_uri, renamed.sha256), 422)
+    assert body["detail"] == "Model was trained on a different feature vector"
+    assert_served("v1", loaded_at)
+
+
+def test_model_with_a_different_category_order_is_rejected(api, model_text, reordered_model_text):
+    matching = activate_stored(api, "v1", model_text)
+    assert matching.status_code == 200
+    loaded_at = matching.json()["loadedAt"]
+
+    response = activate_stored(api, "reordered", reordered_model_text)
+
+    body = assert_problem(response, 422)
     assert body["detail"] == "Model was trained on a different feature vector"
     assert_served("v1", loaded_at)
 
