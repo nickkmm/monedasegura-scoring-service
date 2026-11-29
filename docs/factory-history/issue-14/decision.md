@@ -1,42 +1,39 @@
 ESCALATE
 
 ## Summary
-- Adds `app/routes/models.py` with `POST /retrain` (`retrainModel`) and `GET /models/{version}` (`getModel`), wired onto the token-protected router in `app/main.py`.
-- `/retrain` returns 409 before training, maps insufficient data to 422, stores the model and metadata through `ModelStore`, and never touches the registry.
-- Round 1: `GATE: PASS` (92 tests, 12 of them new), and both the code and security reviews are `VERDICT: PASS` with no findings.
-- One small difference from the contract: `GET /models/{version}` returns 400 for an invalid version string, but `scoring-api.yaml` lists only 200/401/404 for that route. The issue asked for this 400.
+- Adds `app/routes/models.py` with `POST /retrain` (`retrainModel`) and `GET /models/{version}` (`getModel`). Both are on the token-protected router in `app/main.py`.
+- Round 2 applied feedback-1 (@LauCZ41): an invalid version on `GET /models/{version}` now returns 404, not 400. That was the only contract difference in round 1, and it is now resolved.
+- Round 2: `GATE: PASS` at `4b10645` (the branch HEAD), with 92 tests passing, 12 of them new. The code and security reviews are both `VERDICT: PASS` with no findings.
+- No dependency, migration, env var, compose, CI or JWT/token-handling change. Nothing touches the in-memory active model.
 
 ## Why
-The change does what the spec asks and stays inside intake's Scope. It adds no dependency, migration, env var, compose or CI change. The project rule says to recommend against merging until a person has checked any difference from a contract in `monedasegura-infra/docs/`. The 400 on `GET /models/{version}` is one, so a person should confirm it.
+Every acceptance criterion is met. Criterion 8 now follows feedback-1 (404 instead of 400), which matches `scoring-api.yaml`. The change stays inside intake's Scope and now agrees with the contract (`/retrain` lists 400/409/422, and `/models/{version}` lists 200/401/404). The review notes are all older than this change and don't block it. A person always merges in this project, so this is marked ESCALATE with a merge recommendation.
 
 ## Acceptance criteria
-1. 201 with LIGHTGBM, featureSchemaVersion v1, the artifactUri and a sha256 that matches the moto object: met. I read `test_retrain_stores_and_reports_a_candidate` myself: it hashes the stored `v1/model.txt` bytes and compares them with the response.
-2. metadata.json holds trigger, schema version, featureNames, categories, seed, fraction, bestIteration and a UTC trainedAt: met (`test_retrain_writes_full_metadata`). The handler builds exactly the spec's key set (checked in the diff).
-3. A repeat request gets a 409, the bytes are unchanged, and train is not called: met (a spy on `app.routes.models.train`). In the code, the exists check runs before `train`.
+1. 201 with LIGHTGBM, featureSchemaVersion v1, artifactUri `s3://models/v1/model.txt`, camelCase metrics, and a sha256 equal to the hash of the moto object: met (`test_retrain_stores_and_reports_a_candidate`).
+2. metadata.json has the full key set: met (`test_retrain_writes_full_metadata`). I checked the diff, and the handler builds exactly the spec's keys.
+3. A repeat request gets a 409, the bytes are unchanged, and `train` is not called: met. A spy covers it, and in the code `store.exists` runs before `train`.
 4. A `VersionExistsError` race becomes a 409: met (monkeypatched `put_model`).
 5. Single-class rows get a 422 and nothing is stored: met.
-6. An extra feature key, validationFraction 0.9 and a bad version each get a 400: met.
+6. An extra feature key, `validationFraction: 0.9` and a bad body version each get a 400: met.
 7. Both routes return 401 without the token: met. Both are included on `protected`.
-8. GET returns the same body as the 201, and the 404 and 400 cases hold: met. The 201 is built from the same metadata dict that is stored.
-9. `/health` still reports DEGRADED with no active model: met. Neither route references the registry.
+8. GET returns the same body as the 201, and v9 is a 404: met. Per feedback-1, invalid versions are now 404 and not 400. I read `test_get_model_errors` myself. It asserts a 404 for `bad%20version!` and for a 21-character version, and it uses a spy to show that `get_metadata` is never called.
+9. `/health` is still DEGRADED with no active model: met. Neither route references the registry.
 10. One INFO line on `app.routes.models`: met (caplog test).
-11. OpenAPI operationIds and the `models` tag: met.
+11. The operationIds and the `models` tag: met.
 
 ## For the human
-Recommendation: don't merge yet
+Recommendation: merge
 
-The code is clean and every criterion is met. Before merging, a person needs to make one decision:
-
-- **Contract difference.** For an invalid version string (for example `bad version!` or more than 20 characters), `GET /models/{version}` returns `400` problem+json. In `monedasegura-infra/docs/api/scoring-api.yaml`, `/models/{version}` lists only `200`, `401` and `404`, and its path parameter has no pattern. The issue asked for this 400, and it reuses the `VersionStr` pattern that already exists in `app/schemas.py`. Choose one:
-  - accept it and add `'400': { $ref: '#/components/responses/BadRequest' }`, plus optionally the version pattern, to the contract in a `monedasegura-infra` PR;
-  - or ask for the route to return 404 for invalid versions instead.
-- **Not blocking, worth a follow-up.** These come from the security review and are older than this change:
+- The contract difference from round 1 is fixed the way feedback-1 asked. `GET /models/{version}` validates the version against `VersionStr` before it calls S3, and returns the 404 problem for invalid values. This matches `scoring-api.yaml` lines 177-199.
+- The spec's requirement 4 and criterion 8 still say 400. Feedback-1 overrides them, and the code review saw this and expected it.
+- Optional follow-ups, none of them blocking and all older than this change:
   - `RetrainRequest.rows` has no upper bound, and training runs synchronously.
-  - `ModelStore.put_model` checks and then writes without a conditional put (`IfNoneMatch="*"`), so two `/retrain` calls racing on the same version could overwrite each other's files.
+  - `ModelStore.put_model` checks and then writes without a conditional put (`IfNoneMatch="*"`), so a race on the same version could overwrite files.
+  - The 404 detail echoes the raw path value. It is problem+json and is not logged.
   - AGENTS.md's code layout list doesn't mention `app/routes/models.py`.
 
 Files to look at:
 - `app/routes/models.py` (new)
 - `app/main.py` (one include line)
 - `tests/test_retrain.py`
-- `../monedasegura-infra/docs/api/scoring-api.yaml` (lines 177-199)
