@@ -57,6 +57,8 @@ def main() -> int:
     parser.add_argument("--token", required=True, help="X-Service-Token value")
     parser.add_argument("--n", type=int, default=1000, help="number of requests")
     args = parser.parse_args()
+    if args.n < 1:
+        parser.error("--n must be at least 1")
 
     data = json.dumps(SCORE_REQUEST).encode()
     headers = {"Content-Type": "application/json", "X-Service-Token": args.token}
@@ -74,6 +76,9 @@ def main() -> int:
                 print("No model loaded (503): activate one with PUT /active-model first.")
             else:
                 print(f"Unexpected status {error.code} from {url}")
+            return 1
+        except urllib.error.URLError as error:
+            print(f"Cannot reach {url}: {error.reason}")
             return 1
         round_trips.append((time.perf_counter() - t0) * 1000)
         server_latencies.append(float(body["latencyMs"]))
