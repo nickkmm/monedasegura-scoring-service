@@ -20,7 +20,7 @@ protected.include_router(models.router)
 protected.include_router(score.router)
 
 
-@app.get("/health", response_model=Health, tags=["health"])
+@app.get("/health", response_model=Health, tags=["health"], operation_id="health")
 def health(
     registry: ModelRegistry = Depends(get_registry),  # noqa: B008 - FastAPI dependency
 ) -> Health:
