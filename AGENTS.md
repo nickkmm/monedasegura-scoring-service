@@ -46,6 +46,15 @@ The repos are not linked through git; they only rely on being sibling folders in
 - Every request must carry `X-Service-Token` (except `/health`); the token comes from the environment.
 - Do not modify the other repos from here.
 
+### Code layout
+- `app/config.py`: `Settings` read from the environment, and the cached `get_settings()`.
+- `app/problems.py`: `ProblemError`, `problem_response()` and the handlers that turn every error into RFC 9457 `application/problem+json`.
+- `app/auth.py`: `require_service_token`, the `X-Service-Token` check (fails closed when no token is configured).
+- `app/schemas.py`: the Pydantic models of `scoring-api.yaml` (`Features`, `ScoreRequest`, `RetrainRequest`, `Health`...).
+- `app/features.py`: the feature names, categories and `to_frame()`, which turns `Features` into the model's DataFrame.
+
+Every new route except `/health` goes on the `protected` router in `app/main.py` (above its `app.include_router(protected)` line) and raises errors through `ProblemError`.
+
 ## Commands
 ```bash
 python -m venv .venv && source .venv/bin/activate
