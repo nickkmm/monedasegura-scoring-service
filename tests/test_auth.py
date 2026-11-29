@@ -11,7 +11,7 @@ TOKEN = "test-token"
 probe_router = APIRouter(dependencies=[Depends(require_service_token)])
 
 
-@probe_router.get("/_test/protected")
+@probe_router.get("/_test/protected", include_in_schema=False)
 def protected_probe() -> dict[str, bool]:
     return {"ok": True}
 
