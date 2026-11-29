@@ -142,12 +142,16 @@ def test_get_model_returns_the_stored_metadata(api, rows):
     assert response.json() == created
 
 
-def test_get_model_errors(api):
+def test_get_model_errors(api, monkeypatch):
     body = assert_problem(client.get("/models/v9", headers=HEADERS), 404)
     assert body["detail"] == "Model version v9 not found"
 
-    assert_problem(client.get("/models/bad%20version!", headers=HEADERS), 400)
-    assert_problem(client.get(f"/models/{'v' * 21}", headers=HEADERS), 400)
+    calls = []
+    monkeypatch.setattr(api, "get_metadata", lambda version: calls.append(version))
+    body = assert_problem(client.get("/models/bad%20version!", headers=HEADERS), 404)
+    assert body["detail"] == "Model version bad version! not found"
+    assert_problem(client.get(f"/models/{'v' * 21}", headers=HEADERS), 404)
+    assert calls == []
 
 
 def test_retrain_never_activates_the_model(api, rows):

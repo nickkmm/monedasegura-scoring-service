@@ -5,6 +5,7 @@ import time
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends
+from pydantic import TypeAdapter, ValidationError
 
 from app.features import CATEGORIES, FEATURE_NAMES, FEATURE_SCHEMA_VERSION
 from app.problems import ProblemError
@@ -15,6 +16,8 @@ from app.training import InsufficientDataError, train
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["models"])
+
+_version_adapter = TypeAdapter(VersionStr)
 
 
 def _version_exists(version: str) -> ProblemError:
@@ -73,11 +76,17 @@ def retrain_model(
 
 @router.get("/models/{version}", response_model=TrainedModel, operation_id="getModel")
 def get_model(
-    version: VersionStr,
+    version: str,
     store: ModelStore = Depends(get_store),  # noqa: B008 - FastAPI dependency
 ) -> TrainedModel:
+    not_found = ProblemError(404, "Not Found", f"Model version {version} not found")
+    # The contract lists no 400 here: a version that can't exist is not found, and never hits S3.
+    try:
+        _version_adapter.validate_python(version)
+    except ValidationError as exc:
+        raise not_found from exc
     try:
         metadata = store.get_metadata(version)
     except ModelNotFoundError as exc:
-        raise ProblemError(404, "Not Found", f"Model version {version} not found") from exc
+        raise not_found from exc
     return TrainedModel.model_validate(metadata)
