@@ -88,16 +88,21 @@ def colombianize(
     """Sample `customers` customers and their last `months` months and colombianize them."""
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
-    cc_nums = np.sort(raw["cc_num"].unique())
+    dataset_max = raw["trans_date_trans_time"].max()
+    cutoff = dataset_max - pd.DateOffset(months=months)
+    in_window = raw["trans_date_trans_time"] > cutoff
+    # Only cards with activity in the window: one without rows would have no first_seen.
+    cc_nums = np.sort(raw.loc[in_window, "cc_num"].unique())
     if customers > len(cc_nums):
-        raise ValueError(f"customers={customers} exceeds the {len(cc_nums)} distinct cc_num")
+        raise ValueError(
+            f"customers={customers} exceeds the {len(cc_nums)} distinct cc_num "
+            f"active in the last {months} months"
+        )
     rng = np.random.default_rng(random_seed)
 
     # 1. Sample customers and their last `months` months.
     sampled = np.sort(rng.choice(cc_nums, size=customers, replace=False))
-    dataset_max = raw["trans_date_trans_time"].max()
-    cutoff = dataset_max - pd.DateOffset(months=months)
-    rows = raw[raw["cc_num"].isin(sampled) & (raw["trans_date_trans_time"] > cutoff)]
+    rows = raw[raw["cc_num"].isin(sampled) & in_window]
 
     # 2. Shift by whole weeks so the latest row falls in the 7 days before `now`.
     now_local = pd.Timestamp(now.astimezone(BOGOTA)).tz_localize(None)
